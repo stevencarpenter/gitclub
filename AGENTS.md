@@ -16,7 +16,7 @@ GitClub is a self-hosted Git collaboration server written in Go. It serves repos
 	node tests/theme.mjs                                           # browser theme behavior
 	python3 tests/acceptance.py --url http://localhost:7701        # black-box contract suite; needs an isolated running server
 
-The `go test`, `test_*.py`, and `theme.mjs` checks take about 10 seconds in total and need no Docker or secrets. They define a passing change. On an empty Go module cache, the first run downloads Go 1.27.1 and the modules. `-race` needs a C compiler. `acceptance.py` is a separate check: run it only when you have started an isolated server with `up`, which needs Docker.
+The `go test`, `test_*.py`, and `theme.mjs` checks take about 10 seconds in total and need no Docker or secrets. They define a passing change. On an empty Go module cache, the first run downloads Go 1.27.1 and the modules. `-race` needs a C compiler. `acceptance.py` is a separate check: run it only when you have started an isolated server with `up`, which needs Docker and free host ports 7701 and 2221.
 
 `scripts/gitclub` also has `backup` and `restore`. `tests/` holds more suites that need a running server: `ssh_acceptance.py`, `mcp_client.py` (run with `uv run --isolated`), `readback.py`, `http_git_limits.py`, `network_limits.py`, and `benchmark.py`. `readback.py` needs the private file that `acceptance.py --state-file PATH` writes after a passing run; keep that file outside the repository. `recovery.py` needs the server stopped. Run a file with `--help` for its flags.
 
@@ -41,7 +41,8 @@ The `go test`, `test_*.py`, and `theme.mjs` checks take about 10 seconds in tota
 - Never enable pruning on the disaster recovery mirrors. Metadata can reference objects behind a force-pushed or deleted ref.
 - Do not run `railway config apply`, deploy, or change the i9 stack. The user does these with `deploy/RUNBOOK.md`. On i9, never run `docker compose down -v`, because it deletes the standby and the mirrors.
 - Do not run `deploy/kaneo/sync.py` or its Compose service against a real config. It updates live Kaneo tasks. Use `tests/test_kaneo_sync.py`, which runs offline.
-- Run acceptance suites and benchmarks only against an isolated installation. They create accounts and repositories.
+- Set `DATABASE_URL` and `GITCLUB_TEST_DATABASE_URL` only to a disposable local database, never production. `run` applies pending migrations at startup, and the Go tests create and drop schemas.
+- Run acceptance suites, benchmarks, and `recovery.py` only against an isolated installation with test data. They create accounts and repositories, or back up and restore the database.
 - The service runs as one replica. The server sets `GITCLUB_URL` to `127.0.0.1` for `shared/git-hook.py`, and the Git store is a local volume.
 - Do not commit `.data/`, backup archives, or files under `artifacts/`. `.data/compose.env` holds the Compose database password and SSH secret. Backups contain account and token records.
 
