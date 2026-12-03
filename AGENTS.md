@@ -14,11 +14,11 @@ GitClub is a self-hosted Git collaboration server written in Go. It serves repos
 	python3 tests/test_kaneo_sync.py                               # Kaneo sync worker, offline
 	python3 deploy/i9/test_mirror_sweep.py                         # mirror sweep recovery properties; needs git
 	node tests/theme.mjs                                           # browser theme behavior
-	python3 tests/acceptance.py --url http://localhost:7701        # black-box contract suite against a running server
+	python3 tests/acceptance.py --url http://localhost:7701        # black-box contract suite; needs an isolated running server
 
-The Go, Python, and `node` checks above take about 10 seconds in total and need no network, Docker, or secrets. They define a passing change. `up` needs Docker, and `acceptance.py` needs a running server.
+The `go test`, `test_*.py`, and `theme.mjs` checks take about 10 seconds in total and need no Docker or secrets. They define a passing change. On an empty Go module cache, the first run downloads Go 1.27.1 and the modules. `-race` needs a C compiler. `acceptance.py` is a separate check: run it only when you have started an isolated server with `up`, which needs Docker.
 
-`scripts/gitclub` also has `backup` and `restore`. `tests/` holds more suites that need a running server: `ssh_acceptance.py`, `mcp_client.py` (run with `uv run --isolated`), `readback.py`, `http_git_limits.py`, `network_limits.py`, and `benchmark.py`. `recovery.py` needs the server stopped. Run a file with `--help` for its flags.
+`scripts/gitclub` also has `backup` and `restore`. `tests/` holds more suites that need a running server: `ssh_acceptance.py`, `mcp_client.py` (run with `uv run --isolated`), `readback.py`, `http_git_limits.py`, `network_limits.py`, and `benchmark.py`. `readback.py` needs the private file that `acceptance.py --state-file PATH` writes after a passing run; keep that file outside the repository. `recovery.py` needs the server stopped. Run a file with `--help` for its flags.
 
 ## Layout
 
@@ -40,8 +40,9 @@ The Go, Python, and `node` checks above take about 10 seconds in total and need 
 - A new column that stores a Git object ID must also go into the query in `deploy/i9/gitclub-verify-recovery`. Recovery checks that every stored commit exists in the mirrors.
 - Never enable pruning on the disaster recovery mirrors. Metadata can reference objects behind a force-pushed or deleted ref.
 - Do not run `railway config apply`, deploy, or change the i9 stack. The user does these with `deploy/RUNBOOK.md`. On i9, never run `docker compose down -v`, because it deletes the standby and the mirrors.
+- Do not run `deploy/kaneo/sync.py` or its Compose service against a real config. It updates live Kaneo tasks. Use `tests/test_kaneo_sync.py`, which runs offline.
 - Run acceptance suites and benchmarks only against an isolated installation. They create accounts and repositories.
-- The service runs as one replica. `shared/git-hook.py` calls the server on `127.0.0.1`, and the Git store is a local volume.
+- The service runs as one replica. The server sets `GITCLUB_URL` to `127.0.0.1` for `shared/git-hook.py`, and the Git store is a local volume.
 - Do not commit `.data/`, backup archives, or files under `artifacts/`. `.data/compose.env` holds the Compose database password and SSH secret. Backups contain account and token records.
 
 ## Code style
