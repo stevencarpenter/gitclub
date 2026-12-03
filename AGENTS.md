@@ -16,14 +16,16 @@ GitClub is a self-hosted Git collaboration server written in Go. It serves repos
 	node tests/theme.mjs                                           # browser theme behavior
 	python3 tests/acceptance.py --url http://localhost:7701        # black-box contract suite against a running server
 
-`scripts/gitclub` also has `backup` and `restore`. `tests/` holds more suites that need a running server: `ssh_acceptance.py`, `mcp_client.py` (run with `uv run --isolated`), `readback.py`, `recovery.py`, `http_git_limits.py`, `network_limits.py`, and `benchmark.py`. Each file's docstring gives its usage.
+The Go, Python, and `node` checks above take about 10 seconds in total and need no network, Docker, or secrets. They define a passing change. `up` needs Docker, and `acceptance.py` needs a running server.
+
+`scripts/gitclub` also has `backup` and `restore`. `tests/` holds more suites that need a running server: `ssh_acceptance.py`, `mcp_client.py` (run with `uv run --isolated`), `readback.py`, `http_git_limits.py`, `network_limits.py`, and `benchmark.py`. `recovery.py` needs the server stopped. Run a file with `--help` for its flags.
 
 ## Layout
 
-- `implementations/go/`: the server. `main.go` (routing, auth, MCP dispatch), `repositories.go` (roles, namespaces, repositories, groups), `collaboration.go` (pull requests, reviews, merges), `git.go` (Git subprocesses, HTTP transport, hook and SSH routes), `db.go` (pgx pool, migrations, repository locks), `kaneo.go` (Kaneo URL checks and the merges feed).
-- `shared/CONTRACT.md`: the behavior specification for every endpoint, limit, and error code. `tests/acceptance.py` checks it.
+- `implementations/go/`: the server. `main.go` (routing, auth, MCP dispatch), `repositories.go` (roles, namespaces, repositories, groups), `collaboration.go` (pull requests, reviews, merges), `git.go` (Git subprocesses, HTTP transport, hook and SSH routes), `db.go` (`database/sql` with the pgx driver, migrations, repository locks), `kaneo.go` (Kaneo URL checks and the merges feed).
+- `shared/CONTRACT.md`: the behavior specification for endpoints, limits, and error codes. `tests/acceptance.py` checks it.
 - `shared/migrations/*.sql`: schema, applied in name order at startup and recorded in `schema_migrations`.
-- `shared/mcp-tools.json`: MCP tool declarations and their HTTP mapping. `tools/list` serves this file.
+- `shared/mcp-tools.json`: MCP tool declarations and their HTTP mapping. `tools/list` serves this file without the `http` fields.
 - `shared/git-hook.py`, `shared/ssh.py`, `shared/ssh-entrypoint.py`, `shared/Dockerfile.ssh`: Git hook and OpenSSH adapters.
 - `web/`: the browser client. Plain HTML, CSS, and JavaScript with no build step.
 - `deploy/railway/` and `.railway/railway.ts`: production image and Railway infrastructure as code.
@@ -37,13 +39,13 @@ GitClub is a self-hosted Git collaboration server written in Go. It serves repos
 - When you add or remove an MCP tool in `shared/mcp-tools.json`, update the tool count in `README.md`.
 - A new column that stores a Git object ID must also go into the query in `deploy/i9/gitclub-verify-recovery`. Recovery checks that every stored commit exists in the mirrors.
 - Never enable pruning on the disaster recovery mirrors. Metadata can reference objects behind a force-pushed or deleted ref.
-- Ask the user before you run `railway config apply`, deploy, or change the i9 stack. `deploy/RUNBOOK.md` has the procedures. On i9, never run `docker compose down -v`, because it deletes the standby and the mirrors.
+- Do not run `railway config apply`, deploy, or change the i9 stack. The user does these with `deploy/RUNBOOK.md`. On i9, never run `docker compose down -v`, because it deletes the standby and the mirrors.
 - Run acceptance suites and benchmarks only against an isolated installation. They create accounts and repositories.
 - The service runs as one replica. `shared/git-hook.py` calls the server on `127.0.0.1`, and the Git store is a local volume.
 - Do not commit `.data/`, backup archives, or files under `artifacts/`. `.data/compose.env` holds the Compose database password and SSH secret. Backups contain account and token records.
 
 ## Code style
 
-- Go has one direct dependency, `pgx` v5. Builds use `CGO_ENABLED=0`. Ask before you add a module.
+- Go has one direct dependency, `pgx` v5. The Dockerfiles build with `CGO_ENABLED=0`. Do not add a module.
 - Python scripts use the standard library only. `tests/mcp_client.py` is the exception and declares its dependency inline.
 - The server sends a CSP with `script-src 'self'`, so `web/` cannot use inline scripts or inline event handlers.
